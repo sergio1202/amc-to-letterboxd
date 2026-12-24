@@ -8,17 +8,19 @@ Because neither AMC nor Letterboxd offers a public personal API for watch-histor
 
 ## Features
 
-* **Automated Email Parsing (`Download.gs` & `Parse.gs`):**
+* **One-Click Menu & Automated Sync (`Main.js`):** Adds a custom **AMC Sync → Sync AMC Emails Now** button directly to your Google Sheets menu bar, and supports scheduled weekly triggers.
+* **Automated Email Parsing (`Download.js` & `Parse.js`):**
   * Captures both solo orders (`Your AMC Order Number...`) and group bookings (`Your AMC Entourage Order Number...`).
   * Detects **Dolby Cinema**, **IMAX**, **RealD 3D**, **PRIME**, and **MPAA Ratings** (`G`, `PG`, `PG-13`, `R`) directly from AMC's HTML email badges.
   * Extracts **Theater**, **Showtime**, **Auditorium**, **Reserved Seats**, **Retail Ticket Value**, **A-List Savings**, and **Waived Convenience Fees**.
 * **Smart Cancellation & Refund Filtering:**
   * Cross-references `Reservation Cancelation` / `Cancellation` emails by exact Ticket Confirmation `#` so canceled A-List bookings are excluded.
   * Ignores partial guest ticket refunds (`Your Refund Receipt`) on Entourage orders so your own attended A-List screening still logs accurately.
-* **Two-Tab Google Sheet Output (`Write.gs`):**
-  1. **`Letterboxd_Import`**: Formatted to match [Letterboxd's official CSV import spec](https://letterboxd.com) (`Title`, `Year`, `WatchedDate`, `Rewatch`, `Tags`, `Review`, `Confirmation`). Only includes past, non-canceled screenings.
-  2. **`Full_AMC_History`**: Complete receipt ledger including `Upcoming` bookings. Automatically deletes `Upcoming` rows if canceled later, and flips `Upcoming` → `Watched` once the showtime passes.
-* **Bulletproof Deduplication:** Normalizes confirmation numbers (preserving leading zeros) so scheduled weekly runs never create duplicate entries.
+* **Three-Tab Google Sheet Output (`Write.js` & Template):**
+  1. **`Summary`**: Dynamic date-range dashboard (`Start Date` / `End Date`) calculating movies watched, unique titles, Dolby Cinema count, net A-List savings, cost per movie, favorite row/auditorium, and theater/monthly breakdowns.
+  2. **`Letterboxd_Import`**: Formatted to match [Letterboxd's official CSV import spec](https://letterboxd.com) (`Title`, `Year`, `WatchedDate`, `Rewatch`, `Tags`, `Review`, `Confirmation`). Only includes past, non-canceled screenings.
+  3. **`Full_AMC_History`**: Complete receipt ledger including `Upcoming` bookings. Automatically deletes `Upcoming` rows if canceled later, and flips `Upcoming` → `Watched` once the showtime passes.
+* **Bulletproof Deduplication:** Normalizes confirmation numbers (preserving leading zeros) so scheduled runs never create duplicate entries.
 
 ---
 
@@ -26,35 +28,46 @@ Because neither AMC nor Letterboxd offers a public personal API for watch-histor
 
 | File | Purpose |
 | :--- | :--- |
-| `Main.gs` | Entry point (`syncAMCToLetterboxd`), sheet tab configuration, and ID normalization helper. |
-| `Download.gs` | Searches Gmail for AMC order confirmations, Entourage bookings, and cancellation notices. |
-| `Parse.gs` | Parses HTML email blocks, detects format/rating icons, and extracts pricing and seat metadata. |
-| `Write.gs` | Manages sheet creation, updates `Upcoming` statuses, deduplicates entries, and sorts chronologically. |
+| `main.js` | Custom toolbar menu (`onOpen`), entry point (`syncAMCToLetterboxd`), tab config, and ID normalization. |
+| `Download.js` | Searches Gmail for AMC order confirmations, Entourage bookings, and cancellation notices. |
+| `Parse.js` | Parses HTML email blocks, detects format/rating icons, and extracts pricing and seat metadata. |
+| `Write.js` | Manages sheet creation, updates `Upcoming` statuses, deduplicates entries, and sorts chronologically. |
+| `AMC_to_Letterboxd_Template.xlsx` | Ready-to-upload spreadsheet template with pre-built `Summary` formulas and headers. |
 
 ---
 
 ## Setup Instructions
 
-### Option A: Manual Setup in Google Sheets (No CLI Required)
-1. Create a new **Google Sheet** (e.g., `AMC to Letterboxd Sync`).
-2. Open **Extensions → Apps Script**.
-3. Create four script files (`Main.gs`, `Download.gs`, `Parse.gs`, `Write.gs`) using the **`+`** button next to **Files**, and paste in the corresponding code. Delete any unused `Code.gs` boilerplate.
-4. Click **Save**, select `syncAMCToLetterboxd` in the top toolbar, and click **Run** (approve the Gmail and Google Sheets permissions when prompted).
+### Step 1: Set Up the Google Sheet
+1. Download **`AMC_to_Letterboxd_Template.xlsx`** from this repository.
+2. Upload it to your Google Drive, open it, and click **File → Save as Google Sheets**. *(Alternatively, create a blank Google Sheet—`Write.js` will auto-create `Letterboxd_Import` and `Full_AMC_History` on the first run.)*
 
-### Option B: Deploy via `clasp`
+### Step 2: Add the Apps Script Code
+
+#### Option A: Copy-Paste in Browser (No CLI Required)
+1. In your Google Sheet, click **Extensions → Apps Script**.
+2. Create four script files (`main.gs`, `Download.gs`, `Parse.gs`, `Write.gs`) using the **`+`** button next to **Files**, paste in the code from this repo, and delete any unused `Code.gs` boilerplate.
+3. Click **Save** and reload your Google Sheet.
+
+#### Option B: Deploy via `clasp`
 ```bash
 git clone https://github.com<your-username>/amc-to-letterboxd.git
 cd amc-to-letterboxd
 clasp login
-clasp create --type sheets --title "AMC to Letterboxd Sync"
+clasp clone <YOUR_SHEET_SCRIPT_ID>
 clasp push
 ```
+
+### Step 3: Run Your First Sync
+1. Reload your Google Sheet—a new **AMC Sync** menu will appear next to **Help**.
+2. Click **AMC Sync → Sync AMC Emails Now** and approve the Gmail/Sheets permissions when prompted.
+3. On the **`Summary`** tab, adjust **`B2` (`Start Date`)**, **`B3` (`End Date`)**, and **`B12` (`A-List Dues Paid`)** to match your membership period.
 
 ---
 
 ## Automate with a Weekly Trigger
 
-1. In the Apps Script editor, click **Triggers** (alarm clock icon in the left sidebar).
+1. Open **Extensions → Apps Script** and click **Triggers** (alarm clock icon in the left sidebar).
 2. Click **+ Add Trigger** (bottom right).
 3. Configure the trigger:
    * **Function to run:** `syncAMCToLetterboxd`
@@ -73,31 +86,7 @@ clasp push
 
 ---
 
-## Optional: DIY "AMC Wrapped" Dashboard Tab
-
-Create a third tab named **`2026_Wrapped`** (adjust the year as needed) and paste these formulas to build a live stats dashboard from `Full_AMC_History`:
-
-### Headline Stats (`A1:B10`)
-* **Movies Watched (`B2`):** `=COUNTIFS(Full_AMC_History!A:A, ">=2026-01-01", Full_AMC_History!A:A, "<=2026-12-31", Full_AMC_History!N:N, "Watched")`
-* **Unique Titles (`B3`):** `=COUNTA(UNIQUE(FILTER(Full_AMC_History!C:C, YEAR(Full_AMC_History!A:A)=2026, Full_AMC_History!N:N="Watched")))`
-* **Dolby Cinema Screenings (`B4`):** `=COUNTIFS(Full_AMC_History!A:A, ">=2026-01-01", Full_AMC_History!A:A, "<=2026-12-31", Full_AMC_History!N:N, "Watched", Full_AMC_History!D:D, "Dolby Cinema")`
-* **A-List Ticket Value Saved (`B5`):** `=-SUMIFS(Full_AMC_History!K:K, Full_AMC_History!A:A, ">=2026-01-01", Full_AMC_History!A:A, "<=2026-12-31", Full_AMC_History!N:N, "Watched")`
-* **Waived Convenience Fees (`B6`):** `=SUMIFS(Full_AMC_History!M:M, Full_AMC_History!A:A, ">=2026-01-01", Full_AMC_History!A:A, "<=2026-12-31", Full_AMC_History!N:N, "Watched")`
-* **Gross A-List Value (`B7`):** `=B5+B6`
-* **Annual A-List Dues (`B8`):** Enter your total subscription spend for the year (e.g., `=345.88`)
-* **True Net Savings (`B9`):** `=B7-B8`
-* **Effective Cost Per Movie (`B10`):** `=B8/B2`
-
-### Signature Habits (`B13:B17`)
-* **Top Theater (`B13`):** `=INDEX(QUERY(FILTER(Full_AMC_History!F:F, YEAR(Full_AMC_History!A:A)=2026, Full_AMC_History!N:N="Watched"), "SELECT Col1, COUNT(Col1) GROUP BY Col1 ORDER BY COUNT(Col1) DESC LIMIT 1 LABEL Col1 '', COUNT(Col1) ''", 0), 1, 1)`
-* **Favorite Auditorium (`B14`):** `="Auditorium " & INDEX(QUERY(ARRAYFORMULA(TO_TEXT(FILTER(Full_AMC_History!G:G, YEAR(Full_AMC_History!A:A)=2026, Full_AMC_History!N:N="Watched", Full_AMC_History!G:G<>""))), "SELECT Col1, COUNT(Col1) GROUP BY Col1 ORDER BY COUNT(Col1) DESC LIMIT 1 LABEL Col1 '', COUNT(Col1) ''", 0), 1, 1)`
-* **Most Booked Seat (`B15`):** `=INDEX(QUERY(FILTER(Full_AMC_History!H:H, YEAR(Full_AMC_History!A:A)=2026, Full_AMC_History!N:N="Watched", Full_AMC_History!H:H<>""), "SELECT Col1, COUNT(Col1) GROUP BY Col1 ORDER BY COUNT(Col1) DESC LIMIT 1 LABEL Col1 '', COUNT(Col1) ''", 0), 1, 1)`
-* **Busiest Month (`B16`):** `=INDEX(QUERY(ARRAYFORMULA(TEXT(FILTER(Full_AMC_History!A:A, YEAR(Full_AMC_History!A:A)=2026, Full_AMC_History!N:N="Watched"), "mmmm")), "SELECT Col1, COUNT(Col1) GROUP BY Col1 ORDER BY COUNT(Col1) DESC LIMIT 1 LABEL Col1 '', COUNT(Col1) ''", 0), 1, 1)`
-* **Favorite Day of Week (`B17`):** `=INDEX(QUERY(ARRAYFORMULA(TEXT(FILTER(Full_AMC_History!A:A, YEAR(Full_AMC_History!A:A)=2026, Full_AMC_History!N:N="Watched"), "dddd")), "SELECT Col1, COUNT(Col1) GROUP BY Col1 ORDER BY COUNT(Col1) DESC LIMIT 1 LABEL Col1 '', COUNT(Col1) ''", 0), 1, 1)`
-
----
-
 ## Limitations & Notes
 
 * **Gmail Retention:** Only parses orders still present in your Gmail archive (`-in:trash -in:spam`). Third-party bookings (Fandango/Atom) or box-office purchases without an AMC confirmation email can be added manually to `Letterboxd_Import` using a custom ID like `MANUAL-001` in the `Confirmation` column.
-* **Format & Rating Badges:** AMC embeds format and MPAA rating icons as hosted images inside HTML receipts. If a newer email template uses a different asset hash, inspect the `<img>` URL in the email source and add its hash to `detectBadges_()` in `Parse.gs`.
+* **Format & Rating Badges:** AMC embeds format and MPAA rating icons as hosted images inside HTML receipts. If a newer email template uses a different asset hash, inspect the `<img>` URL in the email source and add its hash to `detectBadges_()` in `Parse.js`.

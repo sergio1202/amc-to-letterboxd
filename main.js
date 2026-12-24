@@ -30,3 +30,12 @@ function normalizeId_(id) {
 }
 
 
+/**
+ * Adds a custom "AMC Sync" menu to the Google Sheets toolbar on open.
+ */
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('AMC Sync')
+    .addItem('Sync AMC Emails Now', 'syncAMCToLetterboxd')
+    .addToUi();
+}
