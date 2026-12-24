@@ -1,9 +1,11 @@
 /**
  * Searches Gmail for full AMC reservation cancellations (ignoring partial guest ticket refunds on Entourage orders).
  */
-function fetchCanceledConfirmations_() {
+function fetchCanceledConfirmations_(dateFilter = '') {
   const canceledConfs = new Set();
-  const threads = GmailApp.search('(subject:"Cancelation" OR subject:"Cancellation" OR subject:"Refund") -in:trash -in:spam', 0, 250);
+  const threads = GmailApp.search(
+    `${CONFIG.CANCEL_QUERY} ${dateFilter}`.trim(), 0, 250
+  ); 
 
   threads.forEach(thread => {
     thread.getMessages().forEach(msg => {
@@ -45,10 +47,12 @@ function fetchCanceledConfirmations_() {
 /**
  * Searches Gmail for AMC standard & Entourage order confirmation emails, returned oldest-first.
  */
-function fetchAMCOrderMessages_() {
-  const threads = GmailApp.search(CONFIG.ORDER_QUERY, 0, 250);
+function fetchAMCOrderMessages_(dateFilter = '') {
+  const threads = GmailApp.search(
+    `${CONFIG.ORDER_QUERY} ${dateFilter}`.trim(), 0, 250
+  );
   const messages = [];
-
+  
   threads.reverse().forEach(thread => {
     thread.getMessages().forEach(msg => {
       if (/amctheatres\.com/i.test(msg.getFrom())) {
